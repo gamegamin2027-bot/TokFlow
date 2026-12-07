@@ -41,6 +41,8 @@ export async function POST(req: Request) {
     if (!req.body) throw new ApiError("INVALID_REQUEST", "Aucun fichier reçu.");
 
     release = acquireJob();
+    // Si le visiteur ferme l'onglet ou coupe le réseau, l'emplacement doit être rendu.
+    req.signal.addEventListener("abort", finish, { once: true });
     const work = await createWorkDir();
     cleanup = work.cleanup;
 

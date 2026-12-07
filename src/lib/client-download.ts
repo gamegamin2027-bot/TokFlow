@@ -13,14 +13,34 @@ export class DownloadError extends Error {
  * Lance un traitement serveur, suit la progression du transfert puis
  * enregistre le fichier sur l'appareil.
  */
+const wait = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(t);
+      reject(Object.assign(new Error("interrompu"), { name: "AbortError" }));
+    }, { once: true });
+  });
+
+/** « Occupé » n'est pas un échec : le serveur traite déjà d'autres fichiers, on repatiente. */
+const BUSY_RETRIES = 3;
+const BUSY_PAUSE_MS = 4000;
+
 export async function requestFile(input: string, init: RequestInit, onPhase: (p: DownloadPhase) => void, signal: AbortSignal): Promise<void> {
   onPhase({ state: "preparing" });
   let res: Response;
-  try {
-    res = await fetch(input, { ...init, signal });
-  } catch (e) {
-    if ((e as Error).name === "AbortError") throw e;
-    throw new DownloadError("Connexion au serveur impossible. Vérifiez votre réseau et réessayez.", "NETWORK");
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      res = await fetch(input, { ...init, signal });
+    } catch (e) {
+      if ((e as Error).name === "AbortError") throw e;
+      throw new DownloadError("Connexion au serveur impossible. Vérifiez votre réseau et réessayez.", "NETWORK");
+    }
+    if (res.status !== 503 || attempt >= BUSY_RETRIES) break;
+    const body = (await res.clone().json().catch(() => null)) as ApiErrorBody | null;
+    if (body?.error?.code !== "BUSY") break;
+    // Le bouton reste actif : la personne voit que ça patiente, pas que ça a raté.
+    await wait(BUSY_PAUSE_MS, signal);
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as ApiErrorBody | null;

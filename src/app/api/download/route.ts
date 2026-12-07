@@ -38,6 +38,8 @@ export async function POST(req: Request) {
     if (format === "mp3" && !isMp3Bitrate(bitrate)) throw new ApiError("INVALID_REQUEST", "Débit MP3 inconnu.");
 
     release = acquireJob();
+    // Si le visiteur ferme l'onglet ou coupe le réseau, l'emplacement doit être rendu.
+    req.signal.addEventListener("abort", finish, { once: true });
     const work = await createWorkDir();
     cleanup = work.cleanup;
 

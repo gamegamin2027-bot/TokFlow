@@ -6,19 +6,42 @@ import { Readable } from "node:stream";
 import { config } from "../config";
 import { ApiError } from "../errors";
 
-let active = 0;
+/**
+ * Emplacements de traitement réservés, avec leur date de réservation. Une salle
+ * d'attente sans date ne se libère jamais si un client coupe sa connexion au mauvais
+ * moment : c'est arrivé en production, et plus aucun téléchargement ne partait.
+ */
+const holds = new Map<number, number>();
+let sequence = 0;
+
+/** Aucun traitement ne dure plus longtemps : au-delà, l'emplacement est libéré d'office. */
+const MAX_HOLD_MS = 6 * 60_000;
+
+function pruneStaleHolds(): void {
+  const now = Date.now();
+  for (const [id, at] of holds) {
+    if (now - at > MAX_HOLD_MS) {
+      holds.delete(id);
+      console.warn("[tokflow] emplacement de traitement bloqué depuis trop longtemps : libéré");
+    }
+  }
+}
 
 /** Réserve un emplacement de traitement ; lève BUSY si la capacité est atteinte. */
 export function acquireJob(): () => void {
-  if (active >= config.maxConcurrentJobs) throw new ApiError("BUSY", undefined, { "Retry-After": "10" });
-  active += 1;
-  let released = false;
+  pruneStaleHolds();
+  if (holds.size >= config.maxConcurrentJobs) throw new ApiError("BUSY", undefined, { "Retry-After": "10" });
+  const id = (sequence += 1);
+  holds.set(id, Date.now());
   return () => {
-    if (!released) {
-      released = true;
-      active -= 1;
-    }
+    holds.delete(id);
   };
+}
+
+/** Nombre de traitements en cours, pour le diagnostic. */
+export function activeJobs(): number {
+  pruneStaleHolds();
+  return holds.size;
 }
 
 export async function createWorkDir(): Promise<{ dir: string; cleanup: () => Promise<void> }> {
