@@ -1,7 +1,7 @@
 import { BannerError } from "@/lib/banners/errors";
 import { getBannerFile } from "@/lib/banners/service";
 import { config } from "@/lib/config";
-import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { checkRateLimit, visitorKey } from "@/lib/rate-limit";
 import { bannerError } from "../../respond";
 
 export const runtime = "nodejs";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string; file: string }> }) {
   try {
-    checkRateLimit(`banner-file:${clientIp(req)}`, config.rateLimit.bannerFilesPerTenMinutes, 600_000);
+    checkRateLimit(`banner-file:${visitorKey(req)}`, config.rateLimit.bannerFilesPerTenMinutes, 600_000);
     const { id, file: requested } = await params;
     const m = /^(\d{1,2})\.(mp4|jpg)$/.exec(requested);
     if (!m) throw new BannerError("NOT_FOUND", "Fichier inconnu.", 404);
