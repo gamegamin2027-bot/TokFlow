@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { config, linkDownloadEnabled } from "@/lib/config";
 import { ApiError, errorResponse } from "@/lib/errors";
 import { fetchLinkMetadata, type LinkMetadata } from "@/lib/media/link-engine";
-import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { checkRateLimit, visitorKey } from "@/lib/rate-limit";
 import { fetchOEmbed, type OEmbedInfo } from "@/lib/tiktok/oembed";
 import { extractTikTokLink, isAllowedThumbnailUrl, parseTikTokUrl, resolveTikTokLink } from "@/lib/tiktok/url";
 import type { AnalyzeResult } from "@/lib/types";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   let refused: unknown;
   try {
-    checkRateLimit(`resolve:${clientIp(req)}`, config.rateLimit.analyzePerMinute, 60_000);
+    checkRateLimit(`resolve:${visitorKey(req)}`, config.rateLimit.analyzePerMinute, 60_000);
 
     const body = (await req.json().catch(() => null)) as { url?: unknown } | null;
     if (!body) throw new ApiError("INVALID_REQUEST");

@@ -188,8 +188,38 @@ test("une erreur serveur pendant le téléchargement est affichée avec « Rées
   await field(page).press("Enter");
   const result = page.getByTestId("result");
   await result.getByRole("button", { name: "Télécharger le son" }).click();
-  await expect(result).toContainText("Le service traite déjà plusieurs fichiers.");
+  // Le navigateur repatiente trois fois avant d'afficher : « occupé » n'est pas un échec.
+  await expect(result).toContainText("Le service traite déjà plusieurs fichiers.", { timeout: 30_000 });
   await expect(result.getByRole("button", { name: "Réessayer" })).toBeVisible();
+  await expect(result.getByTestId("saved")).toHaveCount(0);
+});
+
+test("une suspension anti-abus affiche la vraie raison et l'heure du prochain essai", async ({ page }) => {
+  const retryAfter = 2 * 3600;
+  const heure = new Date(Date.now() + retryAfter * 1000).toLocaleTimeString("fr", { hour: "2-digit", minute: "2-digit" });
+  await page.route("**/api/resolve", (r) => r.fulfill({ json: video }));
+  await page.route("**/api/download", (r) =>
+    r.fulfill({
+      status: 429,
+      json: {
+        error: {
+          code: "BLOCKED_TEMPORARY",
+          message: "Trop de téléchargements en peu de temps depuis cet appareil : 12 en 10 minutes. Pour éviter la surcharge du service, l'accès est suspendu pendant 2 h.",
+          retryAfter,
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  await field(page).fill(video.url);
+  await field(page).press("Enter");
+  const result = page.getByTestId("result");
+  await result.getByRole("button", { name: "Télécharger le son" }).click();
+  const notice = result.getByTestId("blocked-notice");
+  await expect(notice).toContainText("Accès temporairement suspendu");
+  await expect(notice).toContainText("12 en 10 minutes");
+  await expect(notice).toContainText(heure);
+  await expect(result.getByTestId("download-audio")).toBeDisabled();
   await expect(result.getByTestId("saved")).toHaveCount(0);
 });
 

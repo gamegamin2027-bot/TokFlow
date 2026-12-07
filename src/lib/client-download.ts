@@ -4,7 +4,7 @@ import type { ApiErrorBody } from "./types";
 export type DownloadPhase = { state: "preparing" } | { state: "downloading"; received: number; total: number } | { state: "saved"; fileName: string; size: number };
 
 export class DownloadError extends Error {
-  constructor(message: string, readonly code: string) {
+  constructor(message: string, readonly code: string, readonly retryAfter?: number) {
     super(message);
   }
 }
@@ -44,7 +44,14 @@ export async function requestFile(input: string, init: RequestInit, onPhase: (p:
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
-    throw new DownloadError(body?.error?.message ?? `Le serveur a répondu avec une erreur (${res.status}).`, body?.error?.code ?? "HTTP");
+    const retryAfter = Number(
+      (body?.error as { retryAfter?: number } | undefined)?.retryAfter ?? res.headers.get("retry-after") ?? 0,
+    );
+    throw new DownloadError(
+      body?.error?.message ?? `Le serveur a répondu avec une erreur (${res.status}).`,
+      body?.error?.code ?? "HTTP",
+      Number.isFinite(retryAfter) && retryAfter > 0 ? Math.round(retryAfter) : undefined,
+    );
   }
 
   const total = Number(res.headers.get("content-length") ?? 0);

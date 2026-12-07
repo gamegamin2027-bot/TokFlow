@@ -1,7 +1,7 @@
 import { config, linkDownloadEnabled } from "@/lib/config";
 import { ApiError, errorResponse } from "@/lib/errors";
 import { previewStream } from "@/lib/media/link-engine";
-import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { checkRateLimit, visitorKey } from "@/lib/rate-limit";
 import { parseTikTokUrl } from "@/lib/tiktok/url";
 
 export const runtime = "nodejs";
@@ -16,7 +16,7 @@ export const maxDuration = 120;
 export async function GET(req: Request) {
   try {
     if (!linkDownloadEnabled()) throw new ApiError("LINK_DOWNLOAD_DISABLED");
-    checkRateLimit(`preview:${clientIp(req)}`, config.rateLimit.previewsPerTenMinutes, 600_000);
+    checkRateLimit(`preview:${visitorKey(req)}`, config.rateLimit.previewsPerTenMinutes, 600_000);
 
     const params = new URL(req.url).searchParams;
     const link = parseTikTokUrl(params.get("u"));

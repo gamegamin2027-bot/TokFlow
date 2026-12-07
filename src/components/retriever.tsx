@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { AlertCircle, ArrowRight, Info, Check, ClipboardPaste, Download, FileVideo, Link2, Loader2, Music, Play, RotateCcw, Upload, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Info, ShieldAlert, Check, ClipboardPaste, Download, FileVideo, Link2, Loader2, Music, Play, RotateCcw, Upload, X } from "lucide-react";
 import { clipboardFromApp, insideApp } from "@/lib/app-bridge";
 import { inAppBrowser } from "@/lib/in-app-browser";
 import { DownloadError, requestFile, type DownloadPhase } from "@/lib/client-download";
@@ -521,7 +521,7 @@ function Exporter({ videoOptions, cleanSource = false, run, onNewVideo }: {
   /** Propose de repartir d'un nouveau lien une fois le fichier enregistré. */
   onNewVideo?: () => void;
 }) {
-  const { t, bytes, apiMessage } = useI18n();
+  const { t, bytes, apiMessage, locale } = useI18n();
   const audioOptions: Option[] = MP3_BITRATES.map((b) => ({ id: String(b), label: t.tool.bitrate(b) }));
   const [video, setVideo] = useState(videoOptions[0]?.id ?? "");
   const [audio, setAudio] = useState("192");
@@ -530,6 +530,9 @@ function Exporter({ videoOptions, cleanSource = false, run, onNewVideo }: {
   const statusRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<{ format: OutputFormat; message: string; code?: string } | null>(null);
   const [cancelled, setCancelled] = useState(false);
+  /** Fin de suspension décidée par le serveur (anti-abus), en millisecondes. */
+  const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
+  const [clock, setClock] = useState(() => Date.now());
   const [elapsed, setElapsed] = useState(0);
   const abort = useRef<AbortController | null>(null);
 
@@ -541,6 +544,16 @@ function Exporter({ videoOptions, cleanSource = false, run, onNewVideo }: {
   }, [ids]);
 
   const busy = phase?.state === "preparing" || phase?.state === "downloading";
+  const blocked = blockedUntil !== null && blockedUntil > clock;
+  // La vraie raison vient du serveur (nombre de téléchargements, durée, quota).
+  const blockedReason = error?.code === "BLOCKED_TEMPORARY" ? error.message : t.tool.blockedGeneric;
+
+  // Le compte à rebours avance d'une seconde tant que la suspension est active.
+  useEffect(() => {
+    if (blockedUntil === null || blockedUntil <= clock) return;
+    const t = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [blockedUntil, clock]);
   const hasVideo = videoOptions.length > 0;
 
   // Un échec doit être vu même si le visiteur a fait défiler la page.
@@ -573,6 +586,10 @@ function Exporter({ videoOptions, cleanSource = false, run, onNewVideo }: {
     } catch (e) {
       setPhase(null);
       if ((e as Error).name === "AbortError") return;
+      if (e instanceof DownloadError && e.retryAfter && e.retryAfter > 0) {
+        setBlockedUntil(Date.now() + e.retryAfter * 1000);
+        setClock(Date.now());
+      }
       setError({ format, message: (e instanceof DownloadError && apiMessage(e.code, e.message)) || t.common.downloadFailed, code: e instanceof DownloadError ? e.code : undefined });
     }
   }
@@ -581,6 +598,9 @@ function Exporter({ videoOptions, cleanSource = false, run, onNewVideo }: {
   const [inApp, setInApp] = useState<string | null>(null);
   useEffect(() => setInApp(insideApp() ? null : inAppBrowser()), []);
 
+  const blockedAt = blockedUntil ? new Date(blockedUntil).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) : "";
+  const remaining = blockedUntil ? Math.max(1, Math.ceil((blockedUntil - clock) / 60_000)) : 0;
+
   const pct = phase?.state === "downloading" && phase.total ? Math.min(100, Math.round((phase.received / phase.total) * 100)) : null;
 
   return (
@@ -588,19 +608,29 @@ function Exporter({ videoOptions, cleanSource = false, run, onNewVideo }: {
       <div className={cn("grid gap-3", hasVideo && "sm:grid-cols-2")}>
         {hasVideo && (
           <div>
-            <Button size="lg" className="h-14 w-full" onClick={() => start("mp4")} disabled={busy || !video} data-testid="download-video">
+            <Button size="lg" className="h-14 w-full" onClick={() => start("mp4")} disabled={busy || blocked || !video} data-testid="download-video">
               <Download className="h-4.5 w-4.5" /> {t.tool.downloadVideo}
             </Button>
             <p className="mt-1.5 text-center text-xs text-muted">{cleanSource ? t.tool.videoHintClean : t.tool.videoHint}</p>
           </div>
         )}
         <div>
-          <Button variant="dark" size="lg" className="h-14 w-full" onClick={() => start("mp3")} disabled={busy} data-testid="download-audio">
+          <Button variant="dark" size="lg" className="h-14 w-full" onClick={() => start("mp3")} disabled={busy || blocked} data-testid="download-audio">
             <Music className="h-4.5 w-4.5" /> {t.tool.downloadAudio}
           </Button>
           <p className="mt-1.5 text-center text-xs text-muted">{t.tool.audioHint}</p>
         </div>
       </div>
+      {blocked && (
+        <div className="mt-3 rounded-xl border border-danger/30 bg-danger/5 p-3 text-left" data-testid="blocked-notice">
+          <p className="flex items-center gap-2 text-sm font-medium text-ink">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-danger" aria-hidden />
+            {t.tool.blockedTitle}
+          </p>
+          <p className="mt-1 pl-6 text-[13px] text-muted">{blockedReason}</p>
+          <p className="mt-1 pl-6 text-[13px] font-medium text-ink">{t.tool.blockedRetryAt(blockedAt, remaining)}</p>
+        </div>
+      )}
       {inApp && (
         <p className="mt-3 flex items-start justify-center gap-1.5 text-[13px] text-muted" data-testid="inapp-hint">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -660,7 +690,7 @@ function Exporter({ videoOptions, cleanSource = false, run, onNewVideo }: {
                 {t.tool.cancelled}
               </Notice>
             )}
-            {error && (
+            {error && !blocked && (
               <Notice tone="danger" className="tf-fade" title={t.tool.failedTitle} icon={<AlertCircle className="h-4.5 w-4.5" />}>
                 {error.message}
                 <span className="mt-2 flex flex-wrap items-center gap-x-5">

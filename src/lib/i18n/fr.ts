@@ -132,6 +132,9 @@ export const fr = {
     videoHint: "MP4 · avec le son",
     audioHint: "MP3 · piste audio seule",
     inAppHint: (name: string) => `Vous êtes dans le navigateur intégré de ${name} : les téléchargements y sont bloqués. Ouvrez TokFlow dans Chrome ou Safari.`,
+    blockedTitle: "Accès temporairement suspendu",
+    blockedGeneric: "Trop de téléchargements en peu de temps depuis cet appareil. Pour éviter la surcharge du service, l'accès est suspendu un moment.",
+    blockedRetryAt: (time: string, minutes: number) => `Réessayez à ${time} (dans ${minutes} min). Le quota repart à zéro.`,
     extracting: "Extraction du son…",
     preparing: "Préparation de la vidéo…",
     downloading: (progress: string) => `Téléchargement… ${progress}`,
@@ -176,6 +179,7 @@ export const fr = {
       TOO_MANY: "Publication trop volumineuse",
       BUSY: "Le service est très sollicité",
       AUDIO_EXTRACTION_FAILED: "Le son n'a pas pu être extrait",
+      BLOCKED_TEMPORARY: "Accès temporairement suspendu",
     } as Record<string, string>,
     /** Messages détaillés par code. Vide en français : le serveur fournit déjà le texte. */
     messages: {} as Record<string, string>,

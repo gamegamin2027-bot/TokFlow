@@ -4,8 +4,8 @@ import { ApiError, errorResponse } from "@/lib/errors";
 import { convert, convertToMp3, mp4Args, probe } from "@/lib/media/ffmpeg";
 import { isMp3Bitrate, safeFileName } from "@/lib/media/formats";
 import { acquireJob, createWorkDir, fileDownloadResponse } from "@/lib/media/jobs";
+import { guardDownload } from "@/lib/guard";
 import { downloadAudioFromLink, downloadFromLink } from "@/lib/media/link-engine";
-import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 import { parseTikTokUrl } from "@/lib/tiktok/url";
 
 export const runtime = "nodejs";
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   };
   try {
     if (!linkDownloadEnabled()) throw new ApiError("LINK_DOWNLOAD_DISABLED");
-    checkRateLimit(`job:${clientIp(req)}`, config.rateLimit.jobsPerTenMinutes, 600_000);
+    guardDownload(req);
 
     const body = (await req.json().catch(() => null)) as Body | null;
     if (!body) throw new ApiError("INVALID_REQUEST");

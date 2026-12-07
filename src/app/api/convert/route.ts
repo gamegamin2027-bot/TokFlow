@@ -7,7 +7,7 @@ import { ApiError, errorResponse } from "@/lib/errors";
 import { convert, mp3Args, mp4Args, probe } from "@/lib/media/ffmpeg";
 import { isMp3Bitrate, parseMp4Target, safeFileName } from "@/lib/media/formats";
 import { acquireJob, createWorkDir, fileDownloadResponse } from "@/lib/media/jobs";
-import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { guardDownload } from "@/lib/guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     void cleanup?.();
   };
   try {
-    checkRateLimit(`job:${clientIp(req)}`, config.rateLimit.jobsPerTenMinutes, 600_000);
+    guardDownload(req);
     const q = new URL(req.url).searchParams;
     const format = q.get("format");
     if (format !== "mp4" && format !== "mp3") throw new ApiError("INVALID_REQUEST", "Format inconnu.");

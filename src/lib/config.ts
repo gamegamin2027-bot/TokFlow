@@ -40,9 +40,19 @@ export const config = {
   maxDurationSeconds: int("MAX_DURATION_SECONDS", 900),
   maxConcurrentJobs: int("MAX_CONCURRENT_JOBS", 2),
   jobTimeoutMs: int("JOB_TIMEOUT_SECONDS", 180) * 1000,
+  /** Protection anti-abus des téléchargements (par appareil, pas par adresse IP). */
+  abuse: {
+    /** Téléchargements autorisés par appareil sur la fenêtre ci-dessous. */
+    downloadsPerWindow: int("ABUSE_DOWNLOADS_PER_WINDOW", 12),
+    windowMinutes: int("ABUSE_WINDOW_MINUTES", 10),
+    /** Première suspension, puis ×4 à chaque récidive (15 min, 1 h, 4 h, 6 h au maximum). */
+    firstPauseMinutes: int("ABUSE_FIRST_PAUSE_MINUTES", 15),
+    maxPauseMinutes: int("ABUSE_MAX_PAUSE_MINUTES", 360),
+    /** Une bonne conduite pendant 24 h remet le compteur de récidives à zéro. */
+    strikeDecayHours: int("ABUSE_STRIKE_DECAY_HOURS", 24),
+  },
   rateLimit: {
     analyzePerMinute: int("RATE_LIMIT_ANALYZE_PER_MIN", 30),
-    jobsPerTenMinutes: int("RATE_LIMIT_JOBS_PER_10MIN", 15),
     /** Aperçu vidéo dans la page (un par lecture). */
     previewsPerTenMinutes: int("RATE_LIMIT_PREVIEWS_PER_10MIN", 40),
     /** Mode Bannières : analyses, archives et fichiers, par visiteur. */

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { activeJobs } from "@/lib/media/jobs";
+import { blockedVisitors } from "@/lib/guard";
 import { config, linkDownloadEnabled } from "@/lib/config";
 import { linkEngineVersion, networkMode } from "@/lib/media/link-engine";
 import { founderExists } from "@/lib/server/auth";
@@ -30,6 +31,7 @@ export async function GET() {
       email: emailStatus().configured ? "configured" : "missing",
       jobs: activeJobs(),
       jobLimit: config.maxConcurrentJobs,
+      blocked: blockedVisitors(),
       uptime: Math.round(process.uptime()),
     },
     { headers: { "Cache-Control": "no-store" } },

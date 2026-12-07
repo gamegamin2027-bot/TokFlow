@@ -12,6 +12,18 @@ export function clientIp(req: Request): string {
   return fwd?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "local";
 }
 
+/**
+ * Identifie le visiteur par son appareil (cookie posé par le middleware) et non par sa
+ * seule adresse IP : sur un réseau mobile, des dizaines de personnes partagent la même
+ * adresse et se bloquaient mutuellement.
+ */
+export function visitorKey(req: Request): string {
+  const cookie = req.headers.get("cookie") ?? "";
+  const id = cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith("tf_v="))?.slice(5);
+  if (id && /^[\w-]{8,64}$/.test(id)) return `v:${id}`;
+  return `ip:${clientIp(req)}`;
+}
+
 export function checkRateLimit(key: string, limit: number, windowMs: number, now = Date.now()): void {
   if (buckets.size > 10_000) {
     for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);

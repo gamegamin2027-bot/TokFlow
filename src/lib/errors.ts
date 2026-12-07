@@ -7,6 +7,7 @@ export type ErrorCode =
   | "LINK_DEAD"
   | "UPSTREAM_ERROR"
   | "RATE_LIMITED"
+  | "BLOCKED_TEMPORARY"
   | "BUSY"
   | "LINK_DOWNLOAD_DISABLED"
   | "INVALID_REQUEST"
@@ -34,6 +35,10 @@ const defaults: Record<ErrorCode, { status: number; message: string }> = {
   NOT_FOUND: { status: 404, message: "Cette vidéo n'est pas accessible publiquement : elle est peut-être privée, supprimée, réservée aux abonnés ou restreinte dans certaines régions." },
   UPSTREAM_ERROR: { status: 502, message: "TikTok n'a pas répondu correctement. Réessayez dans un instant." },
   RATE_LIMITED: { status: 429, message: "Trop de requêtes. Patientez un instant avant de réessayer." },
+  BLOCKED_TEMPORARY: {
+    status: 429,
+    message: "Trop de téléchargements en peu de temps depuis cet appareil. Pour éviter la surcharge du service, l'accès est suspendu quelques instants.",
+  },
   BUSY: { status: 503, message: "Le service traite déjà plusieurs fichiers. Réessayez dans quelques secondes." },
   LINK_DOWNLOAD_DISABLED: { status: 403, message: "Le téléchargement par lien n'est pas activé sur cette instance." },
   INVALID_REQUEST: { status: 400, message: "Requête invalide." },
@@ -62,6 +67,8 @@ export class ApiError extends Error {
   readonly status: number;
   /** Erreurs par champ (formulaires). */
   fields?: Record<string, string>;
+  /** Secondes avant un nouvel essai possible (suspension temporaire). */
+  retryAfter?: number;
   constructor(readonly code: ErrorCode, message?: string, readonly headers?: Record<string, string>) {
     super(message ?? defaults[code].message);
     this.status = defaults[code].status;
@@ -71,7 +78,15 @@ export class ApiError extends Error {
 export function errorResponse(err: unknown): NextResponse {
   if (err instanceof ApiError) {
     return NextResponse.json(
-      { error: { code: err.code, message: err.message, ...(err.fields ? { fields: err.fields } : {}) } },
+      {
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.fields ? { fields: err.fields } : {}),
+          // Secondes avant un nouvel essai : le navigateur peut afficher l'heure exacte.
+          ...(err.retryAfter ? { retryAfter: err.retryAfter } : {}),
+        },
+      },
       { status: err.status, headers: { "Cache-Control": "no-store", ...err.headers } },
     );
   }
