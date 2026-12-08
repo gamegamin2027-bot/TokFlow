@@ -208,8 +208,20 @@ export async function fetchLinkMetadata(url: string): Promise<LinkMetadata> {
     }
   }
   let out: string;
+  const args = ["-J", "--no-playlist", "--no-warnings", "--socket-timeout", "10", url];
+  const timeout = networkMode() === "tor" ? 60_000 : 30_000;
   try {
-    out = await exec(["-J", "--no-playlist", "--no-warnings", "--socket-timeout", "10", url], networkMode() === "tor" ? 60_000 : 30_000);
+    try {
+      out = await exec(args, timeout);
+    } catch (first) {
+      // Les refus de TikTok sont souvent passagers : une seconde tentative évite
+      // d'annoncer « vidéo indisponible » alors que la vidéo est parfaitement lisible.
+      const code = mapError(first).code;
+      if (code !== "UPSTREAM_ERROR" && code !== "TIMEOUT") throw first;
+      console.warn("[tokflow] lecture du flux à retenter :", String((first as { stderr?: string }).stderr ?? "").slice(-160));
+      await new Promise((r) => setTimeout(r, 700));
+      out = await exec(args, timeout);
+    }
   } catch (e) {
     const mapped = mapError(e);
     // Refus ambigu : si la vidéo témoin, elle, répond, notre serveur n'est pas bloqué

@@ -69,6 +69,8 @@ export class ApiError extends Error {
   fields?: Record<string, string>;
   /** Secondes avant un nouvel essai possible (suspension temporaire). */
   retryAfter?: number;
+  /** Précision sur la cause (« photo », « page »…), pour que le navigateur décide juste. */
+  reason?: string;
   constructor(readonly code: ErrorCode, message?: string, readonly headers?: Record<string, string>) {
     super(message ?? defaults[code].message);
     this.status = defaults[code].status;
@@ -85,6 +87,7 @@ export function errorResponse(err: unknown): NextResponse {
           ...(err.fields ? { fields: err.fields } : {}),
           // Secondes avant un nouvel essai : le navigateur peut afficher l'heure exacte.
           ...(err.retryAfter ? { retryAfter: err.retryAfter } : {}),
+          ...(err.reason ? { reason: err.reason } : {}),
         },
       },
       { status: err.status, headers: { "Cache-Control": "no-store", ...err.headers } },

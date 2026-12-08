@@ -194,6 +194,71 @@ test("une erreur serveur pendant le téléchargement est affichée avec « Rées
   await expect(result.getByTestId("saved")).toHaveCount(0);
 });
 
+test("une vidéo dont le flux manque reste une vidéo : aucune bannière affichée", async ({ page }) => {
+  // Cas signalé : « je colle un lien de vidéo, il me parle de bannières ».
+  let bannerCalls = 0;
+  await page.route("**/api/resolve", (r) =>
+    r.fulfill({
+      json: {
+        ...video,
+        kind: "video",
+        linkDownload: false,
+        linkUnavailableCode: "stream_unavailable",
+        linkUnavailableReason: "TikTok n'a pas livré le flux de cette vidéo à l'instant. C'est presque toujours passager : réessayez dans quelques minutes.",
+        retryable: true,
+        qualities: [],
+      },
+    }),
+  );
+  await page.route("**/api/banners", (r) => {
+    bannerCalls += 1;
+    return r.fulfill({ status: 400, json: { error: { code: "NOT_A_CAROUSEL", message: "Cette publication est une vidéo classique." } } });
+  });
+  await page.goto("/");
+  await field(page).fill(video.url);
+  await field(page).press("Enter");
+  const result = page.getByTestId("result");
+  await expect(result.getByTestId("result-title")).toHaveText("Vidéo de démonstration");
+  await expect(result.getByText("TikTok n'a pas livré le flux")).toBeVisible();
+  await expect(page.getByTestId("banner-result")).toHaveCount(0);
+  await expect(result.getByTestId("retry-resolve")).toBeVisible();
+  expect(bannerCalls).toBe(0);
+});
+
+test("un carrousel de photos bascule vers les bannières, jamais l'inverse", async ({ page }) => {
+  await page.route("**/api/resolve", (r) =>
+    r.fulfill({
+      status: 400,
+      json: {
+        error: { code: "UNSUPPORTED_URL", message: "Ce lien mène à un carrousel de photos, pas à une vidéo.", reason: "photo" },
+      },
+    }),
+  );
+  await page.route("**/api/banners", (r) =>
+    r.fulfill({
+      json: {
+        id: "abc123",
+        postId: "7706538157596052743",
+        author: "demo",
+        title: "Bannières de démonstration",
+        count: 2,
+        animatedCount: 0,
+        clipStatus: "unavailable",
+        notice: "Les animations ne sont pas disponibles pour cette publication ; les images sont proposées en JPG.",
+        items: [
+          { n: 1, animated: false, width: 1024, height: 576 },
+          { n: 2, animated: false, width: 1024, height: 576 },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await field(page).fill("https://www.tiktok.com/@demo/photo/7706538157596052743");
+  await field(page).press("Enter");
+  await expect(page.getByTestId("banner-result")).toBeVisible();
+  await expect(page.getByTestId("result")).toHaveCount(0);
+});
+
 test("une suspension anti-abus affiche la vraie raison et l'heure du prochain essai", async ({ page }) => {
   const retryAfter = 2 * 3600;
   const heure = new Date(Date.now() + retryAfter * 1000).toLocaleTimeString("fr", { hour: "2-digit", minute: "2-digit" });

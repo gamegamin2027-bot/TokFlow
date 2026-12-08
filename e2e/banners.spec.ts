@@ -24,7 +24,8 @@ async function mock(page: Page, options: { banners?: (r: Route) => unknown } = {
   const calls = { resolve: 0, banners: [] as string[], zips: [] as unknown[], files: [] as string[] };
   await page.route("**/api/resolve", (r) => {
     calls.resolve++;
-    return r.fulfill({ status: 400, json: { error: { code: "UNSUPPORTED_URL", message: "Ce lien n'est pas un lien de vidéo TikTok pris en charge." } } });
+    // Le serveur précise la cause : « photo » (carrousel) ou « page » (profil, son…).
+    return r.fulfill({ status: 400, json: { error: { code: "UNSUPPORTED_URL", message: "Ce lien mène à un carrousel de photos, pas à une vidéo.", reason: "photo" } } });
   });
   await page.route("**/api/banners", (r) => {
     calls.banners.push((r.request().postDataJSON() as { url: string }).url);
@@ -144,7 +145,7 @@ test("lien court menant à un carrousel : la vidéo est écartée, les bannière
 });
 
 test("publication « vidéo » sans flux vidéo : les bannières sont recherchées ; à défaut, le résultat vidéo habituel", async ({ page }) => {
-  const video = { id: "7000000000000000001", url: "https://www.tiktok.com/@demo/video/7000000000000000001", username: "demo", title: "Diaporama", linkDownload: false, linkUnavailableReason: "Aucun flux vidéo public n'est proposé pour ce contenu.", qualities: [] };
+  const video = { id: "7000000000000000001", url: "https://www.tiktok.com/@demo/video/7000000000000000001", username: "demo", title: "Diaporama", kind: "video", linkDownload: false, linkUnavailableCode: "no_stream", linkUnavailableReason: "Aucun flux vidéo public n'est proposé pour ce contenu.", qualities: [] };
   let carousel = true;
   const calls = await mock(page, { banners: (r) => (carousel ? r.fulfill({ json: set }) : r.fulfill({ status: 400, json: { error: { code: "NOT_A_CAROUSEL", message: "Cette publication est une vidéo classique, pas un carrousel de bannières." } } })) });
   await page.route("**/api/resolve", (r) => r.fulfill({ json: video }));

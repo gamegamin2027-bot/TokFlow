@@ -81,23 +81,36 @@ export function Retriever() {
       setLoading(looksLikePhotoPost(value) ? "banners" : "video");
       const fail = (err: ApiErrorBody["error"] | null, fallbackTitle: string) => setFailure({ title: (err && f.titles[err.code]) || fallbackTitle, message: apiMessage(err?.code, err?.message) ?? f.unexpected });
       try {
-        // 1. Vidéo. Un lien « /photo/ » ne peut être qu'un carrousel : l'étape est sautée.
+        // 1. Le serveur tranche : vidéo ou carrousel de photos. Le navigateur ne devine pas.
+        //    Un lien « /photo/ » ne peut être qu'un carrousel : l'appel vidéo est inutile.
         const video = looksLikePhotoPost(value) ? null : await postJson<AnalyzeResult>("/api/resolve", { url: value }, controller.signal);
-        if (video?.ok && video.data.linkDownload) {
+
+        // Une vidéo reste une vidéo. Seul un contenu sans aucun flux vidéo
+        // (diaporama publié sous une adresse /video/) mérite un essai en bannières.
+        const tryBanners = !video?.ok || (!video.data.linkDownload && video.data.linkUnavailableCode === "no_stream");
+
+        if (video?.ok && !tryBanners) {
           setSource({ kind: "link", data: video.data });
         } else if (video && !video.ok && video.error?.code !== "UNSUPPORTED_URL") {
           fail(video.error, f.videoFallback);
+        } else if (video && !video.ok && video.error?.reason !== "photo") {
+          // Lien TikTok qui n'est pas une publication (profil, son, page) : refus clair.
+          fail(video.error, f.videoFallback);
         } else {
-          // 2. Bannières : carrousel de photos, ou publication sans flux vidéo.
+          // Carrousel de photos : c'est le mode Bannières qui prend la suite.
           setLoading("banners");
-          const banners = await postJson<BannerSet>("/api/banners", { url: video?.ok ? video.data.url : value }, controller.signal);
-          if (banners.ok) {
+          const banners = await postJson<BannerSet>("/api/banners", { url: value }, controller.signal);
+          if (banners.ok && Array.isArray(banners.data.items) && banners.data.items.length > 0) {
             const { completeInBrowser } = await import("@/lib/banners/browser-clips");
             setSource({ kind: "banners", data: await completeInBrowser(banners.data, controller.signal) });
+          } else if (video?.ok) {
+            // Faux espoir : ce n'est pas un carrousel, on montre la vidéo telle quelle.
+            setSource({ kind: "link", data: video.data });
+          } else if (video && !video.ok && notBanners.has(!banners.ok ? (banners.error?.code ?? "") : "")) {
+            fail(video.error, f.videoFallback);
+          } else {
+            fail(!banners.ok ? banners.error : null, f.bannersFallback);
           }
-          else if (video?.ok) setSource({ kind: "link", data: video.data });
-          else if (video && (!banners.error || notBanners.has(banners.error.code))) fail(video.error, f.videoFallback);
-          else fail(banners.error, f.bannersFallback);
         }
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
@@ -270,7 +283,7 @@ export function Retriever() {
             {source.kind === "banners" ? (
               <BannerGrid data={source.data} onReset={reset} onRetry={() => void retrieve(url)} />
             ) : source.kind === "link" ? (
-              <LinkResult data={source.data} onReset={reset} onPickFile={() => fileInput.current?.click()} onNewVideo={startOver} />
+              <LinkResult data={source.data} onReset={reset} onPickFile={() => fileInput.current?.click()} onNewVideo={startOver} onRetry={url ? () => retrieve(url) : undefined} />
             ) : (
               <FileResult source={source} onReset={reset} onMeta={(shortSide, duration) => setSource((s) => (s?.kind === "file" && s.shortSide === undefined ? { ...s, shortSide, duration } : s))} />
             )}
@@ -331,8 +344,8 @@ function ResultLayout({ media, expanded, badge, title, subtitle, meta, onReset, 
 
 /* ---------- Résultat : lien ---------- */
 
-function LinkResult({ data, onReset, onPickFile, onNewVideo }: { data: AnalyzeResult; onReset: () => void; onPickFile: () => void; onNewVideo: () => void }) {
-  const { t, bytes } = useI18n();
+function LinkResult({ data, onReset, onPickFile, onNewVideo, onRetry }: { data: AnalyzeResult; onReset: () => void; onPickFile: () => void; onNewVideo: () => void; onRetry?: () => void }) {
+  const { t, bytes, locale } = useI18n();
   const [playing, setPlaying] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [playerFailed, setPlayerFailed] = useState(false);
@@ -436,7 +449,12 @@ function LinkResult({ data, onReset, onPickFile, onNewVideo }: { data: AnalyzeRe
       ) : (
         <div className="mt-5 border-t border-line pt-5">
           <Notice tone="warn" title={t.tool.cannotDownload} icon={<AlertCircle className="h-4.5 w-4.5" />}>
-            {data.linkUnavailableReason}
+            {locale === "fr" ? data.linkUnavailableReason : ((t.tool.unavailableReasons as Record<string, string>)[data.linkUnavailableCode ?? ""] ?? data.linkUnavailableReason)}
+            {data.retryable && onRetry && (
+              <button type="button" onClick={onRetry} className="mt-2 flex min-h-11 cursor-pointer items-center gap-1.5 font-medium underline underline-offset-4" data-testid="retry-resolve">
+                <RotateCcw className="h-3.5 w-3.5" /> {t.common.retry}
+              </button>
+            )}
           </Notice>
           <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
             <Button variant="secondary" size="lg" className="sm:flex-1" onClick={onPickFile}>

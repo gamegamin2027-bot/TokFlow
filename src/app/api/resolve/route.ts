@@ -34,15 +34,38 @@ export async function POST(req: Request) {
     const o: Partial<OEmbedInfo> = oembed.status === "fulfilled" ? oembed.value : {};
     const m: LinkMetadata | null = meta.status === "fulfilled" ? meta.value : null;
 
+    // Raison et code : le navigateur traduit le code, le texte français sert de secours.
+    let linkUnavailableCode: string | undefined;
     let linkUnavailableReason: string | undefined;
-    if (!linkDownloadEnabled()) linkUnavailableReason = "Le téléchargement par lien n'est pas activé sur cette instance.";
-    else if (!m) linkUnavailableReason = meta.status === "rejected" && meta.reason instanceof ApiError ? meta.reason.message : "Le flux de cette vidéo n'a pas pu être lu.";
-    else if (m.watermarkedOnly) linkUnavailableReason = "TikTok ne met à disposition pour cette vidéo qu'une version avec filigrane incrusté. TokFlow ne fournit que des fichiers sans filigrane et ne retouche jamais l'image : ce lien ne peut donc pas être traité.";
-    else if (m.qualities.length === 0) linkUnavailableReason = "Aucun flux vidéo public n'est proposé pour ce contenu (diaporama photo ou format non pris en charge).";
-    else if (m.durationSeconds && m.durationSeconds > config.maxDurationSeconds) linkUnavailableReason = `Cette vidéo dépasse la durée maximale traitée (${Math.round(config.maxDurationSeconds / 60)} min).`;
+    let retryable = false;
+    if (!linkDownloadEnabled()) {
+      linkUnavailableCode = "disabled";
+      linkUnavailableReason = "Le téléchargement par lien n'est pas activé sur cette instance.";
+    } else if (!m) {
+      const cause = meta.status === "rejected" && meta.reason instanceof ApiError ? meta.reason : null;
+      if (!cause || cause.code === "UPSTREAM_ERROR" || cause.code === "TIMEOUT") {
+        linkUnavailableCode = "stream_unavailable";
+        linkUnavailableReason = "TikTok n'a pas livré le flux de cette vidéo à l'instant. C'est presque toujours passager : réessayez dans quelques minutes.";
+        retryable = true;
+      } else {
+        linkUnavailableCode = "unreadable";
+        linkUnavailableReason = cause.message;
+      }
+    } else if (m.watermarkedOnly) {
+      linkUnavailableCode = "watermark";
+      linkUnavailableReason = "TikTok ne met à disposition pour cette vidéo qu'une version avec filigrane incrusté. TokFlow ne fournit que des fichiers sans filigrane et ne retouche jamais l'image : ce lien ne peut donc pas être traité.";
+    } else if (m.qualities.length === 0) {
+      linkUnavailableCode = "no_stream";
+      linkUnavailableReason = "Aucun flux vidéo public n'est proposé pour ce contenu (diaporama photo ou format non pris en charge).";
+    } else if (m.durationSeconds && m.durationSeconds > config.maxDurationSeconds) {
+      linkUnavailableCode = "too_long";
+      linkUnavailableReason = `Cette vidéo dépasse la durée maximale traitée (${Math.round(config.maxDurationSeconds / 60)} min).`;
+    }
 
     const thumb = m?.thumbnailUrl ?? o.thumbnailUrl;
     const result: AnalyzeResult = {
+      // Ce lien est, par construction, une vidéo : un carrousel est refusé plus haut.
+      kind: "video",
       id: link.id,
       url: link.url,
       username: link.username,
@@ -51,7 +74,9 @@ export async function POST(req: Request) {
       thumbnail: thumb && isAllowedThumbnailUrl(thumb) ? `/api/thumbnail?u=${encodeURIComponent(thumb)}` : undefined,
       durationSeconds: m?.durationSeconds,
       linkDownload: !linkUnavailableReason,
+      linkUnavailableCode,
       linkUnavailableReason,
+      retryable,
       qualities: linkUnavailableReason ? [] : (m?.qualities ?? []),
     };
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
