@@ -1,5 +1,6 @@
 import { config, linkDownloadEnabled } from "@/lib/config";
-import { ApiError, errorResponse } from "@/lib/errors";
+import { ApiError } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { previewStream } from "@/lib/media/link-engine";
 import { checkRateLimit, visitorKey } from "@/lib/rate-limit";
 import { parseTikTokUrl } from "@/lib/tiktok/url";
@@ -33,6 +34,6 @@ export async function GET(req: Request) {
       },
     });
   } catch (err) {
-    return errorResponse(err);
+    return respond(err);
   }
 }

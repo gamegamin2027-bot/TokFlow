@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { ApiError, errorResponse } from "@/lib/errors";
+import { ApiError } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { BannerError } from "@/lib/banners/errors";
 
 /** Réponse d'erreur au format commun de l'API : { error: { code, message } }. */
@@ -8,7 +9,7 @@ export function bannerError(err: unknown): NextResponse {
     return NextResponse.json({ error: { code: err.code, message: err.message } }, { status: err.status, headers: { "Cache-Control": "no-store" } });
   }
   if (!(err instanceof ApiError)) console.error("[tokflow] bannières :", err);
-  return errorResponse(err);
+  return respond(err);
 }
 
 /** Corps JSON de petite taille uniquement : ces routes ne reçoivent qu'un lien ou une liste de numéros. */

@@ -1,6 +1,8 @@
 import { config } from "./config";
 import { ApiError } from "./errors";
 import { clientIp, visitorKey } from "./rate-limit";
+import { databaseConfigured } from "./server/db";
+import { query } from "./server/db";
 
 /**
  * Protection anti-abus des téléchargements.
@@ -70,9 +72,10 @@ export function visitorState(req: Request, now = Date.now()) {
  * Compte un téléchargement et lève une erreur explicite si l'appareil est suspendu.
  * À appeler juste avant de lancer un traitement.
  */
-export function guardDownload(req: Request, now = Date.now()): void {
+export async function guardDownload(req: Request, now = Date.now()): Promise<void> {
   const key = visitorKey(req);
   const ipKey = `ip-limit:${clientIp(req)}`;
+  await hydrate(key, now);
 
   const record = records.get(key);
   if (record && record.blockedUntil > now) throw blockedError(record, now);
@@ -96,6 +99,7 @@ export function guardDownload(req: Request, now = Date.now()): void {
     const ipBucket = windows.get(ipKey);
     if (!ipBucket || ipBucket.resetAt <= now) windows.set(ipKey, { count: 1, resetAt: now + span });
     else ipBucket.count += 1;
+    persist(key, now);
     return;
   }
 
@@ -118,10 +122,53 @@ export function guardDownload(req: Request, now = Date.now()): void {
   current.blockedUntil = now + pauseFor(current.strikes);
   records.set(key, current);
   windows.delete(key);
+  persist(key, now);
   console.warn(
     `[tokflow] appareil suspendu ${humanDuration(current.blockedUntil - now)} (récidive n°${current.strikes}, ${bucket.count} téléchargements en ${config.abuse.windowMinutes} min${overIp ? ", plafond réseau atteint" : ""})`,
   );
   throw blockedError(current, now);
+}
+
+/**
+ * Les suspensions sont aussi écrites en base : un redéploiement ne doit pas effacer
+ * la sanction d'un appareil qui vient d'abuser. La mémoire reste le chemin rapide,
+ * la base sert de mémoire longue (lecture à la première visite de l'appareil).
+ */
+async function hydrate(key: string, now: number): Promise<void> {
+  if (records.has(key) || !databaseConfigured()) return;
+  try {
+    const rows = await query<{ count: number; window_start: Date | string; strikes: number; blocked_until: Date | string | null }>(
+      "SELECT count, window_start, strikes, blocked_until FROM abuse_state WHERE key = $1",
+      [key],
+    );
+    const row = rows[0];
+    if (!row) return;
+    records.set(key, {
+      strikes: Number(row.strikes ?? 0),
+      lastStrikeAt: Number(new Date(row.window_start).getTime() || 0),
+      blockedUntil: row.blocked_until ? new Date(row.blocked_until).getTime() : 0,
+    });
+    const start = new Date(row.window_start).getTime();
+    if (start + minutes(config.abuse.windowMinutes) > now) {
+      windows.set(key, { count: Number(row.count ?? 0), resetAt: start + minutes(config.abuse.windowMinutes) });
+    }
+    void now;
+  } catch {
+    /* base indisponible : la mémoire suffit */
+  }
+}
+
+function persist(key: string, now: number): void {
+  if (!databaseConfigured()) return;
+  const record = records.get(key);
+  const window = windows.get(key);
+  const start = new Date(window ? window.resetAt - minutes(config.abuse.windowMinutes) : now).toISOString();
+  void query(
+    `INSERT INTO abuse_state (key, count, window_start, strikes, blocked_until, updated_at)
+     VALUES ($1, $2, $3, $4, $5, now())
+     ON CONFLICT (key) DO UPDATE SET count = $2, window_start = $3, strikes = $4, blocked_until = $5, updated_at = now()`,
+    [key, window?.count ?? 0, start, record?.strikes ?? 0, record && record.blockedUntil > now ? new Date(record.blockedUntil).toISOString() : null],
+  ).catch(() => undefined);
 }
 
 /** Remise à zéro (tests). */

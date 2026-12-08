@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { config, linkDownloadEnabled } from "@/lib/config";
-import { ApiError, errorResponse } from "@/lib/errors";
+import { ApiError } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { convert, convertToMp3, mp4Args, probe } from "@/lib/media/ffmpeg";
 import { isMp3Bitrate, safeFileName } from "@/lib/media/formats";
 import { acquireJob, createWorkDir, fileDownloadResponse } from "@/lib/media/jobs";
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   };
   try {
     if (!linkDownloadEnabled()) throw new ApiError("LINK_DOWNLOAD_DISABLED");
-    guardDownload(req);
+    await guardDownload(req);
 
     const body = (await req.json().catch(() => null)) as Body | null;
     if (!body) throw new ApiError("INVALID_REQUEST");
@@ -62,6 +63,6 @@ export async function POST(req: Request) {
     return await fileDownloadResponse(out, safeFileName(base, "mp4"), "video/mp4", finish);
   } catch (err) {
     finish();
-    return errorResponse(err);
+    return respond(err);
   }
 }

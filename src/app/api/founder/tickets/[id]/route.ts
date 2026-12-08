@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { ApiError, errorResponse } from "@/lib/errors";
+import { ApiError } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { assertSameOrigin, requireFounder } from "@/lib/server/auth";
 import { getTicket, setTicketStatus } from "@/lib/server/support";
 import { isStatus } from "@/lib/support-shared";
@@ -14,7 +15,7 @@ export async function GET(_req: Request, { params }: Ctx) {
     await requireFounder();
     return NextResponse.json(await getTicket((await params).id), { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    return errorResponse(err);
+    return respond(err);
   }
 }
 
@@ -28,6 +29,6 @@ export async function PATCH(req: Request, { params }: Ctx) {
     await setTicketStatus(id, body.status);
     return NextResponse.json(await getTicket(id), { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    return errorResponse(err);
+    return respond(err);
   }
 }

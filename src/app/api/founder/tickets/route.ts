@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { errorResponse } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { requireFounder } from "@/lib/server/auth";
 import { emailStatus } from "@/lib/server/email";
 import { listTickets } from "@/lib/server/support";
@@ -15,6 +15,6 @@ export async function GET(req: Request) {
     const email = emailStatus();
     return NextResponse.json({ ...list, email: { configured: email.configured, missing: email.missing, from: email.from } }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    return errorResponse(err);
+    return respond(err);
   }
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowDownUp, ArrowLeft, Check, CircleDot, Inbox, Loader2, LogOut, Mail, RefreshCw, Reply, Search, Send, X } from "lucide-react";
+import { Activity, AlertCircle, ArrowDownUp, ArrowLeft, Check, CircleDot, Inbox, Loader2, LogOut, Mail, RefreshCw, Reply, Search, Send, X } from "lucide-react";
 import { CATEGORIES, categoryLabel, LIMITS, STATUSES, statusLabel, type StatusId, type Ticket, type TicketEvent, type TicketList } from "@/lib/support-shared";
 import type { ApiErrorBody } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -144,9 +144,14 @@ export function SupportCenter({ founderEmail }: { founderEmail: string }) {
                   <h1 className="text-2xl font-semibold tracking-tight text-ink">Centre de support</h1>
                   <p className="mt-1 text-sm text-muted">Demandes envoyées depuis le Centre d'assistance du site.</p>
                 </div>
-                <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
-                  <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> Actualiser
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Link href="/fondateur/sante" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-medium text-ink transition-colors hover:bg-canvas">
+                    <Activity className="h-3.5 w-3.5" aria-hidden /> Santé du service
+                  </Link>
+                  <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
+                    <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> Actualiser
+                  </Button>
+                </div>
               </div>
 
               {/* Compteurs */}

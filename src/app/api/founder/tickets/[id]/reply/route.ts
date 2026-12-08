@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { ApiError, errorResponse } from "@/lib/errors";
+import { ApiError } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { assertSameOrigin, requireFounder } from "@/lib/server/auth";
 import { sendEmail } from "@/lib/server/email";
 import { getTicket, recordReply } from "@/lib/server/support";
@@ -34,6 +35,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     await recordReply(id, { to: ticket.email, subject, message, providerId: sent.id });
     return NextResponse.json(await getTicket(id), { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    return errorResponse(err);
+    return respond(err);
   }
 }

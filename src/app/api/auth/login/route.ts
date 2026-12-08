@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { ApiError, errorResponse } from "@/lib/errors";
+import { ApiError } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 import { assertSameOrigin, checkFounderLogin, startSession } from "@/lib/server/auth";
 
@@ -17,6 +18,6 @@ export async function POST(req: Request) {
     await startSession();
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    return errorResponse(err);
+    return respond(err);
   }
 }

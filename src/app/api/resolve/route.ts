@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { config, linkDownloadEnabled } from "@/lib/config";
-import { ApiError, errorResponse } from "@/lib/errors";
+import { ApiError } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { fetchLinkMetadata, type LinkMetadata } from "@/lib/media/link-engine";
 import { checkRateLimit, visitorKey } from "@/lib/rate-limit";
 import { fetchOEmbed, type OEmbedInfo } from "@/lib/tiktok/oembed";
@@ -86,6 +87,6 @@ export async function POST(req: Request) {
     if (err instanceof ApiError && ["UNSUPPORTED_URL", "INVALID_URL", "LINK_DEAD"].includes(err.code) && typeof refused === "string") {
       console.warn(`[tokflow] lien refusé (${err.code}${(err as { reason?: string }).reason ? `/${(err as { reason?: string }).reason}` : ""}) : ${extractTikTokLink(refused).split(/[?#]/)[0].replace(/[^\x21-\x7E]/g, "?").slice(0, 160)}`);
     }
-    return errorResponse(err);
+    return respond(err);
   }
 }

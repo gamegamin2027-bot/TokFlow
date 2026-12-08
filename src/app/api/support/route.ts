@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { errorResponse } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { checkRateLimit, visitorKey } from "@/lib/rate-limit";
 import { assertSameOrigin } from "@/lib/server/auth";
 import { createTicket, validateTicketInput } from "@/lib/server/support";
@@ -18,6 +18,6 @@ export async function POST(req: Request) {
     const ticket = await createTicket(validateTicketInput(body));
     return NextResponse.json({ id: ticket.id, createdAt: ticket.createdAt }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    return errorResponse(err);
+    return respond(err);
   }
 }

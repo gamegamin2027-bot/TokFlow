@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { config } from "@/lib/config";
-import { ApiError, errorResponse } from "@/lib/errors";
+import { ApiError } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { convert, mp3Args, mp4Args, probe } from "@/lib/media/ffmpeg";
 import { isMp3Bitrate, parseMp4Target, safeFileName } from "@/lib/media/formats";
 import { acquireJob, createWorkDir, fileDownloadResponse } from "@/lib/media/jobs";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
     void cleanup?.();
   };
   try {
-    guardDownload(req);
+    await guardDownload(req);
     const q = new URL(req.url).searchParams;
     const format = q.get("format");
     if (format !== "mp4" && format !== "mp3") throw new ApiError("INVALID_REQUEST", "Format inconnu.");
@@ -77,6 +78,6 @@ export async function POST(req: Request) {
     return await fileDownloadResponse(out, safeFileName(base, "mp4"), "video/mp4", finish);
   } catch (err) {
     finish();
-    return errorResponse(err);
+    return respond(err);
   }
 }

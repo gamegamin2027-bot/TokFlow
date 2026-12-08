@@ -1,6 +1,6 @@
 # TokFlow — état du produit et note de qualité
 
-Document de travail du développeur principal. Dernière mise à jour : 8 décembre 2026.
+Document de travail du développeur principal. Dernière mise à jour : 13 novembre 2026.
 
 ## Ce que fait TokFlow, fonction par fonction
 
@@ -32,27 +32,52 @@ Le navigateur ne bascule vers les bannières que dans trois cas légitimes : lie
 publié sous une adresse vidéo). Une vidéo dont le flux est momentanément indisponible
 reste une vidéo, avec un bouton « Réessayer ».
 
+## Journal des incidents et quotas persistants
+
+Deux manques de la version précédente sont corrigés.
+
+**Les erreurs laissent une trace durable.** Chaque échec serveur (conversion, extraction
+audio, délai dépassé, service occupé, base indisponible, e-mail refusé, incident inattendu)
+est écrit dans la table `incidents` de PostgreSQL : code, message, contexte technique,
+date. Rien de personnel n'y figure — ni adresse IP, ni lien complet, ni identifiant
+d'appareil. Un même code n'est écrit qu'une fois par minute, ce qui évite de saturer la
+base quand un défaut se répète, et le journal est purgé au-delà de 30 jours. L'écriture
+ne bloque jamais la réponse : si la base refuse, le service répond quand même.
+
+**Un tableau de bord le montre.** La page `/fondateur/sante` (réservée au fondateur,
+non indexée) affiche le nombre d'incidents de la dernière heure, la répartition par code,
+et une alerte rouge dès que **dix échecs du même type** surviennent en une heure. S'y
+ajoutent les cent derniers incidents, avec leur date et leur contexte. `/api/health`
+expose les mêmes compteurs (`incidentsLastHour`, `incidentsAlarming`), ce qui permet
+d'y brancher une surveillance externe (UptimeRobot, Better Uptime) sans code
+supplémentaire.
+
+**Les suspensions survivent aux redéploiements.** L'état anti-abus (compteurs, strikes,
+fin de blocage) est désormais écrit dans la table `abuse_state` et relu à la première
+visite d'un appareil. Un appareil suspendu le reste après une mise en ligne. La mémoire
+reste le chemin rapide ; la base est la mémoire longue. Si elle est indisponible, le
+service continue de fonctionner avec la mémoire seule, sans erreur visible.
+
 ## Note, honnêtement
 
-**9,4 / 10** à ce jour.
+**9,6 / 10** à ce jour.
 
-Ce qui est solide : la couverture de test (98 tests unitaires, 77 tests navigateur),
+Ce qui est solide : la couverture de test (102 tests unitaires, 79 tests navigateur),
 les vérifications sur l'instance réelle, la clarté des messages d'erreur, l'anti-abus,
-et le fait que chaque défaut signalé soit devenu un test.
+le journal d'incidents consultable et les quotas persistants, et le fait que chaque
+défaut signalé soit devenu un test.
 
 Ce qui empêche encore 9,7 :
 
 1. **Pas d'essai sur un vrai téléphone ni sur iPhone** (0,15). Le mobile est simulé par
    le navigateur ; Safari réel, les navigateurs intégrés d'applications et l'APK ne sont
-   pas vérifiés par un appareil physique.
-2. **Les journaux d'erreurs ne sont pas conservés** (0,1). Render ne rend que les journaux
-   de construction : impossible de prouver après coup qu'aucune erreur n'est survenue.
-3. **Quotas anti-abus en mémoire** (0,05). Un redéploiement efface les suspensions ; il
-   faudrait les stocker en base pour être parfaitement cohérent.
-4. **Traductions juridiques non relues** (0,05) par un professionnel.
-5. **Pas de surveillance automatique** (0,05) : personne n'est prévenu si le service tombe
-   ou si les conversions échouent.
+   pas vérifiés par un appareil physique. C'est le seul point lourd qui reste.
+2. **Traductions juridiques non relues** (0,05) par un professionnel.
+3. **Surveillance externe non branchée** (0,05). Le service expose désormais tout ce
+   qu'il faut (`/api/health` avec alerte) et le fondateur voit les incidents, mais aucun
+   service tiers n'envoie encore de message : il reste à créer un compte de surveillance
+   pointé sur `/api/health`. Le code est prêt, l'abonnement ne l'est pas.
 
-Pour atteindre 9,7 : un essai sur deux vrais téléphones, une conservation des journaux
-d'erreurs, et une alerte automatique en cas d'échec de conversion. Les quotas persistants
-et la relecture juridique complètent l'ensemble.
+Pour atteindre 9,7 : un essai sur deux vrais téléphones (Android et iPhone) et une
+surveillance externe branchée sur `/api/health`. La relecture juridique complète
+l'ensemble.

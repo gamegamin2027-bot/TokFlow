@@ -39,6 +39,24 @@ const SCHEMA = [
      data TEXT NOT NULL DEFAULT '{}',
      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
    )`,
+  `CREATE TABLE IF NOT EXISTS incidents (
+     id SERIAL PRIMARY KEY,
+     kind TEXT NOT NULL,
+     code TEXT NOT NULL,
+     message TEXT NOT NULL,
+     context TEXT NOT NULL DEFAULT '',
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS incidents_created_idx ON incidents (created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS incidents_code_idx ON incidents (code, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS abuse_state (
+     key TEXT PRIMARY KEY,
+     count INTEGER NOT NULL DEFAULT 0,
+     window_start TIMESTAMPTZ NOT NULL DEFAULT now(),
+     strikes INTEGER NOT NULL DEFAULT 0,
+     blocked_until TIMESTAMPTZ,
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
   `CREATE INDEX IF NOT EXISTS tickets_created_idx ON tickets (created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS ticket_events_ticket_idx ON ticket_events (ticket_id, id)`,
 ];

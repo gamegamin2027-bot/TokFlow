@@ -173,3 +173,19 @@ test("déconnexion puis reconnexion du fondateur par l'adresse discrète", async
   await expect(page).toHaveURL(/\/fondateur\/connexion$/);
   await ctx.close();
 });
+
+test("le fondateur ouvre la santé du service : journal des incidents et état d'alerte", async ({ browser }, info) => {
+  const ctx = await browser.newContext({ baseURL: info.project.use.baseURL });
+  const page = await ctx.newPage();
+  await page.goto("/fondateur/connexion");
+  await page.getByLabel("Adresse e-mail").fill(FOUNDER.email);
+  await page.getByLabel("Mot de passe").fill(FOUNDER.password);
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Centre de support");
+
+  await page.getByRole("link", { name: "Santé du service" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Santé du service");
+  await expect(page.getByTestId("incidents-state")).toHaveText(/Aucune alerte|Alerte/);
+  await expect(page.getByTestId("incidents-hour")).toHaveText(/\d+/);
+  await ctx.close();
+});

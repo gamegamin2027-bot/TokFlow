@@ -1,4 +1,5 @@
-import { ApiError, errorResponse } from "@/lib/errors";
+import { ApiError } from "@/lib/errors";
+import { respond } from "@/lib/server/respond";
 import { isAllowedThumbnailUrl } from "@/lib/tiktok/url";
 
 export const runtime = "nodejs";
@@ -23,6 +24,6 @@ export async function GET(req: Request) {
       headers: { "Content-Type": type, "Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff" },
     });
   } catch (err) {
-    return errorResponse(err);
+    return respond(err);
   }
 }
